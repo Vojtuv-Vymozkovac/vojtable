@@ -12,7 +12,11 @@ function button(label,onClick,second=false){
 const encode=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 const digest=async bytes=>new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
 const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
-const bytes=str=>Uint8Array.from(atob(str),ch=>ch.charCodeAt(0));
+const bytes=str=>{
+  const raw=atob(str), out=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);
+  return out;
+};
 const safeError=msg=>{throw new Error(msg)};
 async function exchange(grant,values){
   const res=await fetch(origin+'/auth/v1/token?grant_type='+grant,{method:'POST',headers:{apikey,'Content-Type':'application/json'},body:JSON.stringify(values),cache:'no-store',redirect:'error'});
@@ -34,7 +38,9 @@ async function token(){
   return session.access_token;
 }
 async function api(path,method='GET'){
-  const res=await fetch(origin+path,{method,headers:{apikey,Authorization:'Bearer '+await token()},cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'});
+  const auth={apikey,Authorization:'Bearer '+await token()};
+  const options=method==='POST'?{body:'{}',headers:{...auth,'Content-Type':'application/json'}}:{headers:auth};
+  const res=await fetch(origin+path,{method,...options,cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'});
   if(res.status===401||res.status===403) safeError('Please sign in with your approved personal Google account.');
   if(!res.ok)safeError('Your workspace is not available yet. Try again shortly.');
   return res;
@@ -45,12 +51,13 @@ async function login(){
   const challenge=encode(await digest(new TextEncoder().encode(verifier)));
   const url=new URL(origin+'/auth/v1/authorize');
   url.search=new URLSearchParams({provider:'google',redirect_to:base.href,code_challenge:challenge,code_challenge_method:'s256',prompt:'select_account'});
+  landing('Continue with Google. If Safari gives you a code, paste it here.');
   location.assign(url);
 }
 async function logout(){
   if(session)try{await Promise.race([api('/auth/v1/logout?scope=local','POST'),new Promise(r=>setTimeout(r,2200))])}catch{}
   frame?.remove();session=null;
-  localStorage.clear();sessionStorage.clear();
+  for(const key of Object.keys(localStorage))if(key.startsWith('vt.')||key.startsWith('vojtable.'))localStorage.removeItem(key);
   if('caches' in self)for(const key of await caches.keys())if(key.startsWith('vt-app-'))await caches.delete(key);
   location.replace(base.href);
 }
@@ -126,9 +133,11 @@ async function openApp(){
   el('identity').textContent=(profile==='vojta'?'Vojta':'Melissa')+' · Build '+release.build;
   el('leave').onclick=logout;
   el('reload').onclick=()=>checkRelease(true);
-  frame=document.createElement('iframe');frame.title='Vojtable';frame.src=new URL('index.html',root).href;
+  frame=document.createElement('iframe');frame.title='Vojtable';frame.onload=()=>report();frame.src=new URL('index.html',root).href;
   document.body.append(frame);el('welcome').hidden=true;
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){connect();checkRelease();frame.contentWindow.phoneRefresh?.()}});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){
+    if(socket?.readyState===WebSocket.OPEN&&Date.now()-lastSeen>50000){joined=false;report();socket.close()}
+    connect();checkRelease();frame.contentWindow.phoneRefresh?.()}});
   window.addEventListener('online',()=>{connect();checkRelease();frame.contentWindow.phoneRefresh?.()});
   setInterval(()=>{if(!document.hidden)checkRelease()},60000);
   connect();
@@ -156,14 +165,16 @@ async function checkRelease(manual=false){
 }
 const health=()=>joined?'Your Mac is connected.':'Reading the latest synced planner. Keep Vojtable open on your Mac for edits, files and mail.';
 window.phoneSettings=()=>{el('health').textContent=health();el('settings').showModal()};
-let socket,joined=false,ref=0,connecting=false,heartbeat,reconnect,liveToken;
+let lastReported,lastSeen=0,socket,joined=false,ref=0,connecting=false,heartbeat,reconnect,liveToken;
 const outstanding=new Map();
 const topic=()=> 'realtime:vt-phone-'+profile;
 const send=(event,payload)=>socket.send(JSON.stringify({topic:topic(),event,payload,ref:String(++ref)}));
 const blast=payload=>send('broadcast',{type:'broadcast',event:'phone',payload});
 function report(){
   const win=frame?.contentWindow;
-  if(win&&win.vojtableReceive)win.vojtableReceive({syncConnected:true,syncStatus:joined?'Mac connected':'Synced view'});
+  const label=win?.document.getElementById('phone-sync-status');
+  if(label)label.textContent=joined?'Mac connected · Live':'Synced view · Mac needed for edits';
+  if(win?.vojtableReceive&&lastReported!==joined){lastReported=joined;win.vojtableReceive({syncConnected:true,syncStatus:joined?'Mac connected':'Synced view'});}
 }
 function message(event){
   const m=JSON.parse(event.data);
@@ -176,7 +187,7 @@ function message(event){
   if(m.event!=='broadcast'||m.payload.event!=='phone')return;
   const p=m.payload.payload;
   if(p.type==='ready'||p.type==='changed'){
-    joined=true;report();
+    joined=true;lastSeen=Date.now();report();
     if(p.type==='changed'){frame?.contentWindow.phoneRefresh?.();checkRelease()}
     return;
   }
@@ -206,6 +217,7 @@ async function connect(){
         try{
           if(liveToken!==await token()){ws.close();return}
           ws.send(JSON.stringify({topic:'phoenix',event:'heartbeat',payload:{},ref:String(++ref)}));
+          if(joined&&Date.now()-lastSeen>55000){joined=false;report()}
           if(!document.hidden)blast({type:'ping'});
         }catch{ws.close()}
       },22000);
@@ -221,6 +233,7 @@ async function connect(){
 }
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 async function remote(input){
+  if(joined&&Date.now()-lastSeen>50000){joined=false;report();if(socket?.readyState===WebSocket.OPEN)blast({type:'ping'})}
   if(!joined){await connect();for(let i=0;i<32&&!joined;i++)await pause(125)}
   if(!joined||socket?.readyState!==WebSocket.OPEN)safeError('Open Vojtable on your Mac and check its connection, then try again.');
   const id=crypto.randomUUID();
@@ -232,16 +245,37 @@ async function remote(input){
     const timeout=setTimeout(()=>{outstanding.delete(id);joined=false;report();reject(new Error('No reply from this Mac. Check for saved changes before retrying.'))},45000);
     outstanding.set(id,{resolve,reject,timeout,parts:new Map()});
     try{
-      for(let i=0;i<n;i++)blast({type:'request',id,i,n,data:body.slice(i*size,(i+1)*size)});
+      const ws=socket;
+      (async()=>{
+        for(let i=0;i<n;i++){
+          if(i)await pause(30);
+          if(socket!==ws||!outstanding.has(id))throw Error('Disconnected');
+          blast({type:'request',id,i,n,data:body.slice(i*size,(i+1)*size)});
+        }
+      })().catch(()=>{outstanding.delete(id);clearTimeout(timeout);reject(new Error('Transfer interrupted. Refresh to check your changes.'))});
     }catch{outstanding.delete(id);clearTimeout(timeout);reject(new Error('Connection interrupted. Refresh to check your changes.'))}
   });
 }
+const priorVersions=new Map();
+let newest;
 window.phoneRPC=async input=>{
   if(['load','version'].includes(input.action)){
     const full=input.action==='load';
     const [state]=await (await api('/rest/v1/vojtable_phone?role=eq.'+profile+'&select=version,refreshed_at'+(full?',snapshot':''))).json();
+    if(state&&priorVersions.get(state.version)>Date.now()){
+      if(!full)return {version:newest};
+      if(joined)return remote({action:'load'});
+      safeError('Waiting for your last edit to sync.');
+    }
     if(!state)safeError('Start Vojtable on your Mac to share the first planner update.');
     return {...(full?state.snapshot:{}),version:state.version,profile,master:profile==='vojta',syncConnected:true,syncStatus:joined?'Mac connected':'Synced view'};
   }
-  return remote(input);
+  const result=await remote(input);
+  if(result.version&&!result.error&&input.baseVersion&&input.baseVersion!==result.version){
+    // The local Mac can acknowledge an edit before its HTTPS snapshot arrives.
+    // Avoid rolling the client's version back to the previous snapshot on poll.
+    priorVersions.set(input.baseVersion,Date.now()+90000);
+    newest=result.version;
+  }
+  return result;
 };
