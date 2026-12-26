@@ -55,7 +55,7 @@ async function login(){
   location.assign(url);
 }
 async function logout(){
-  if(frame?.contentWindow.phoneMailBusy?.()||frame?.contentWindow.phonePending?.()){el('health').textContent='Finish saving before signing out.';return}
+  if(frame?.contentWindow.phonePending?.()){el('health').textContent='Finish saving before signing out.';return}
   if(session)try{await Promise.race([api('/auth/v1/logout?scope=local','POST'),new Promise(r=>setTimeout(r,2200))])}catch{}
   frame?.remove();session=null;
   for(const key of Object.keys(localStorage))if(key.startsWith('vt.')||key.startsWith('vojtable.'))localStorage.removeItem(key);
@@ -116,7 +116,7 @@ const unpack=async hash=>{
   const types={html:'text/html; charset=utf-8',js:'application/javascript; charset=utf-8',css:'text/css; charset=utf-8',png:'image/png',jpg:'image/jpeg',webp:'image/webp',svg:'image/svg+xml'};
   async function put(name){
     const type=types[name.split('.').pop()];
-    if(!type || !/^(?:atlas-assets\/|Reader\/)?[a-zA-Z0-9_-]+\.[a-z]+$/.test(name))safeError('Invalid app package.');
+    if(!type || !/^(?:atlas-assets\/)?[a-zA-Z0-9_-]+\.[a-z]+$/.test(name))safeError('Invalid app package.');
     const body=bytes(pack[name]);
     await cache.put(new URL(name,root),new Response(body,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'no-referrer'}}));
   }
@@ -159,7 +159,7 @@ async function openApp(){
 }
 function busy(){
   const app=frame?.contentWindow;
-  return !app||!app.vojtableEditing||app.vojtableEditing()||app.phonePending?.()||app.phoneMailBusy?.()||
+  return !app||!app.vojtableEditing||app.vojtableEditing()||app.phonePending?.()||
     app.document.querySelector('dialog[open],textarea:focus,input:focus,[contenteditable=true]:focus')||outstanding.size;
 }
 async function checkRelease(manual=false){
@@ -178,12 +178,11 @@ async function checkRelease(manual=false){
   }catch{if(manual)el('health').textContent='Unable to check for updates. Try again when online.'}
   finally{checking=false}
 }
-const health=()=>frame?.contentWindow.phoneSummary?.()||(joined?'Your Mac is connected.':'Synced records and uploaded documents are available online. Keep Vojtable open on your Mac for edits, imports and mail.');
+const health=()=>frame?.contentWindow.phoneSummary?.()||(joined?'Your Mac is connected.':'Your planner works online while your Mac is off.');
 window.phoneSettings=()=>{const app=frame?.contentWindow;
   if(app?.phoneHistory&&!el('view-history')){
     const history=button('Sync history & backups',()=>{el('settings').close();app.phoneHistory()});
     history.id='view-history';el('reload').before(history);
-    el('reload').before(button('Mail on this phone',()=>{el('settings').close();app.phoneAccounts()}));
   }
   el('health').textContent=health();el('settings').showModal()};
 let lastReported,lastSeen=0,socket,joined=false,ref=0,connecting=false,heartbeat,reconnect,liveToken;
@@ -344,20 +343,7 @@ async function procedure(name,data){
   return res.status===204?null:res.json();
 }
 const journal='/rest/v1/vojtable_actions?';
-async function mail(action,data={}){
-  const res=await fetch(origin+'/functions/v1/vojtable-mail',{
-    method:'POST',headers:{apikey,Authorization:'Bearer '+await token(),'Content-Type':'application/json'},
-    body:JSON.stringify({...data,action}),cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',credentials:'omit'});
-  const value=await res.json().catch(()=>null);
-  if(!res.ok||!value||value.error){
-    const reason={login:'Sign in to Vojtable again.',reconnect:'Reconnect this inbox to continue.',
-      busy:'A check is already running. Refresh accounts shortly.',account:'Refresh accounts and choose a connected inbox.'};
-    safeError(reason[value?.error]||'Mail could not connect. Try again shortly.');
-  }
-  return value;
-}
 window.phoneService={
-  mail,
   get profile(){return profile},
   get connected(){return joined},
   async snapshot(full){

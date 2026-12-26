@@ -6,13 +6,14 @@
 <title>Vojtable · VojtaMail privacy</title><link rel="stylesheet" href="./launch.css">
 </head><body><main class="policy">
 <a href="./">‹ Vojtable</a><h1>VojtaMail privacy</h1>
-<p>VojtaMail is the mail feature of Vojtable, a private two-person planner. Google sign-in identifies the planner member. Connecting a Gmail inbox is optional and requires separate approval.</p>
-<h2>Access to Gmail</h2>
-<p>Mail uses the Gmail permission to read and search messages, open attachments, manage labels and drafts, and send mail when you choose. Automatic checks read new messages for booking details and shared performance inquiries. They do not send mail or mark messages as read.</p>
+<p>Vojtable is a private two-person planner. Google sign-in identifies the planner member. Access to the planner and access to a mailbox are separate.</p>
+<h2>On your phone</h2>
+<p>Open Gmail takes you to Google in a separate app or browser. The planner does not request Gmail access or collect messages on your phone. The cloud mail service is disabled.</p>
+<h2>On your Mac</h2>
+<p>Connecting Gmail in Vojta Mail or Melimail is optional. Gmail permissions let the reader search and open mail and attachments, manage labels and drafts, and send messages when you choose. Connected inboxes with automatic imports enabled are checked for booking details on the Mac while Vojtable is running. Shared performance inquiries can become show Options. These automatic checks do not send mail or mark it as read.</p>
 <h2>Who sees what</h2>
-<p>Your Mail view is tied to your profile. The planner is shared. Both members can see imported cards, including dates, prices, routes, places and booking references, even if a card is assigned to one person. Automatic checks do not copy email bodies or attachments into the planner.</p>
+<p>Both members can see planner cards, including imported dates, prices, routes, places and booking references. Personal filters do not restrict access. Automatic checks do not copy email bodies or attachments into the planner.</p>
 <h2>Storage and control</h2>
-<p>The phone launcher is hosted on GitHub Pages. Vojtable uses Supabase to authenticate members, synchronize planner data and run mail checks. The background service keeps an encrypted Google refresh token, an inbox address and progress information for each connection. It processes email content temporarily to find bookings. Mail access on your Mac is managed separately.</p>
-<p>In Mail settings you can turn checks off or disconnect an inbox. Disconnecting removes that saved authorization from the active service. To revoke access at Google, visit <a href="https://myaccount.google.com/connections" rel="noreferrer">Google Account connections</a>. Revoking access may also disconnect other devices. Imported planner cards remain until removed and earlier changes may remain in history or backups.</p>
+<p>GitHub Pages hosts the phone launcher. Vojtable uses Supabase to authenticate members and sync planner data, including imported cards. The Mac app uses macOS Keychain for Gmail authorizations. You can turn off automatic imports or disconnect an account on your Mac. To revoke access at Google, visit <a href="https://myaccount.google.com/connections" rel="noreferrer">Google Account connections</a>. Revoking access may disconnect other devices. Imported planner cards remain until removed and earlier changes may remain in history or backups.</p>
 <p>Vojtable does not sell Google user data or use it for advertising. For help or to request deletion, contact the planner owner or the support address shown on the Google consent screen.</p>
 </main></body></html>
