@@ -55,6 +55,7 @@ async function login(){
   location.assign(url);
 }
 async function logout(){
+  if(frame?.contentWindow.phoneMailBusy?.()||frame?.contentWindow.phonePending?.()){el('health').textContent='Finish saving before signing out.';return}
   if(session)try{await Promise.race([api('/auth/v1/logout?scope=local','POST'),new Promise(r=>setTimeout(r,2200))])}catch{}
   frame?.remove();session=null;
   for(const key of Object.keys(localStorage))if(key.startsWith('vt.')||key.startsWith('vojtable.'))localStorage.removeItem(key);
@@ -177,8 +178,14 @@ async function checkRelease(manual=false){
   }catch{if(manual)el('health').textContent='Unable to check for updates. Try again when online.'}
   finally{checking=false}
 }
-const health=()=>joined?'Your Mac is connected.':'Synced records and uploaded documents are available online. Keep Vojtable open on your Mac for edits, imports and mail.';
-window.phoneSettings=()=>{el('health').textContent=health();el('settings').showModal()};
+const health=()=>frame?.contentWindow.phoneSummary?.()||(joined?'Your Mac is connected.':'Synced records and uploaded documents are available online. Keep Vojtable open on your Mac for edits, imports and mail.');
+window.phoneSettings=()=>{const app=frame?.contentWindow;
+  if(app?.phoneHistory&&!el('view-history')){
+    const history=button('Sync history & backups',()=>{el('settings').close();app.phoneHistory()});
+    history.id='view-history';el('reload').before(history);
+    el('reload').before(button('Mail on this phone',()=>{el('settings').close();app.phoneAccounts()}));
+  }
+  el('health').textContent=health();el('settings').showModal()};
 let lastReported,lastSeen=0,socket,joined=false,ref=0,connecting=false,heartbeat,reconnect,liveToken;
 const outstanding=new Map();
 const topic=()=> 'realtime:vt-phone-'+profile;
@@ -186,6 +193,7 @@ const send=(event,payload)=>socket.send(JSON.stringify({topic:topic(),event,payl
 const blast=payload=>send('broadcast',{type:'broadcast',event:'phone',payload});
 function report(){
   const win=frame?.contentWindow;
+  if(win?.phoneStatus){win.phoneStatus();return}
   const label=win?.document.getElementById('phone-sync-status');
   if(label)label.textContent=joined?'Mac connected · Live':'Synced view · Mac needed for edits';
   if(win?.vojtableReceive&&lastReported!==joined){lastReported=joined;win.vojtableReceive({syncConnected:true,syncStatus:joined?'Mac connected':'Synced view'});}
@@ -324,4 +332,58 @@ window.phoneRPC=async input=>{
     newest=result.version;
   }
   return result;
+};
+
+// Authenticated infrastructure for current builds. Only the installed
+// private interface knows planner fields and how to interpret changes.
+async function procedure(name,data){
+  const res=await fetch(origin+'/rest/v1/rpc/'+name,{method:'POST',
+    headers:{apikey,Authorization:'Bearer '+await token(),'Content-Type':'application/json'},
+    body:JSON.stringify(data),cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+  if(!res.ok)safeError(res.status===401?'Sign in again before saving.':'The workspace did not accept this change. Check the fields and try again.');
+  return res.status===204?null:res.json();
+}
+const journal='/rest/v1/vojtable_actions?';
+window.phoneService={
+  get profile(){return profile},
+  get connected(){return joined},
+  async snapshot(full){
+    const path='/rest/v1/vojtable_phone?role=eq.'+profile+'&select=version,applied_seq,refreshed_at'+(full?',snapshot':'');
+    const read=async()=> (await (await api(path)).json())[0];
+    let row=await read();
+    if(!row){
+      await procedure('vojtable_start_phone',{});
+      row=await read();
+    }
+    if(!row)safeError('This planner has no published records yet.');
+    return row;
+  },
+  async latest(){return (await (await api(journal+'select=seq&order=seq.desc&limit=1')).json())[0]?.seq||0},
+  async after(seq){
+    if(!Number.isSafeInteger(seq)||seq<0)throw Error('Refresh the planner.');
+    return (await api(journal+'seq=gt.'+seq+'&order=seq.asc&limit=50')).json();
+  },
+  async recent(){return (await api(journal+'order=seq.desc&limit=30')).json()},
+  async backups(id){
+    if(id!==undefined&&!Number.isSafeInteger(id))throw Error('Unknown backup.');
+    return (await api('/rest/v1/vojtable_history?select='+(id===undefined?'id,saved_at,applied_seq&order=id.desc&limit=10':'id,saved_at,snapshot&id=eq.'+id))).json();
+  },
+  async commit(data){
+    const result=await procedure('vojtable_commit',data);
+    if(!result.stale&&socket?.readyState===WebSocket.OPEN)try{blast({type:'pending'})}catch{}
+    return result;
+  },
+  async putFile(raw){
+    if(!(ArrayBuffer.isView(raw)&&raw.byteLength>0&&raw.byteLength<=8388608))safeError('Choose a file up to 8 MB.');
+    const hash=hex(await digest(raw));
+    const r=await fetch(origin+'/storage/v1/object/vojtable/Files/'+hash,{method:'POST',
+      headers:{apikey,Authorization:'Bearer '+await token(),'Content-Type':'application/octet-stream'},
+      body:raw,cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+    if(!r.ok&&r.status!==409)safeError('File upload failed. Try again before leaving this card.');
+    const saved=await api('/storage/v1/object/authenticated/vojtable/Files/'+hash);
+    if(hex(await digest(await saved.arrayBuffer()))!==hash)safeError('File upload incomplete. Retry.');
+    return hash;
+  },
+  files(state){rememberFiles(state)},
+  readFile:cloudDownload
 };
