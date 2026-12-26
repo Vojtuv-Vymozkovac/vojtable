@@ -127,6 +127,20 @@ async function latest(){
   if(!info)safeError('Open the updated Vojtable on your Mac once to finish setup.');
   return info;
 }
+window.phoneViewport=()=>{
+  const vv=window.visualViewport;
+  if(!vv||!frame||frame.dataset.keyboard)return;
+  frame.dataset.keyboard='true';
+  const fit=()=>{
+    if(!frame||vv.scale!==1)return;
+    const keyboard=vv.height+90<innerHeight;
+    frame.style.height=keyboard?'calc('+vv.height+'px - env(safe-area-inset-top,0px))':'';
+    frame.style.top=keyboard?'calc('+vv.offsetTop+'px + env(safe-area-inset-top,0px))':'';
+  };
+  vv.addEventListener('resize',fit);
+  vv.addEventListener('scroll',fit);
+  fit();
+};
 async function openApp(){
   release=await latest();const root=await unpack(release.digest);
   await Promise.all((await caches.keys()).filter(k=>k.startsWith('vt-app-')&&k!=='vt-app-'+release.digest).map(k=>caches.delete(k)));
@@ -152,7 +166,7 @@ async function checkRelease(manual=false){
   checking=true;
   try{
     const next=await latest();
-    if(next.digest!==release.digest){
+    if(next.digest!==release.digest||next.build!==release.build){
       if(busy()){el('health').textContent='Update ready. Finish editing to apply it.';return}
       await unpack(next.digest);
       if(!busy())location.reload();
@@ -163,7 +177,7 @@ async function checkRelease(manual=false){
   }catch{if(manual)el('health').textContent='Unable to check for updates. Try again when online.'}
   finally{checking=false}
 }
-const health=()=>joined?'Your Mac is connected.':'Reading the latest synced planner. Keep Vojtable open on your Mac for edits, files and mail.';
+const health=()=>joined?'Your Mac is connected.':'Synced records and uploaded documents are available online. Keep Vojtable open on your Mac for edits, imports and mail.';
 window.phoneSettings=()=>{el('health').textContent=health();el('settings').showModal()};
 let lastReported,lastSeen=0,socket,joined=false,ref=0,connecting=false,heartbeat,reconnect,liveToken;
 const outstanding=new Map();
@@ -258,6 +272,30 @@ async function remote(input){
 }
 const priorVersions=new Map();
 let newest;
+const fileLists=new Map();
+function rememberFiles(state){
+  if(!state?.version||!Array.isArray(state.cloudFiles))return;
+  fileLists.set(state.version,state.cloudFiles);
+  if(fileLists.size>4)fileLists.delete(fileLists.keys().next().value);
+}
+async function cloudDownload(input){
+  const files=fileLists.get(input.baseVersion);
+  if(!files)return null;
+  const file=files.find(entry=>entry.id===input.id&&
+    (input.action==='openProject'?!Object.hasOwn(entry,'index'):
+    Number.isInteger(input.index)&&input.index===entry.index));
+  if(!file||!/^[a-f0-9]{64}$/.test(file.digest))return null;
+  // Immutable assets are fetched directly from private storage, never cached
+  // by the service worker. Never use a caller-supplied path, URL or MIME.
+  const response=await api('/storage/v1/object/authenticated/vojtable/Files/'+file.digest);
+  const maxBytes=8*1024*1024;
+  if(+response.headers.get('content-length')>maxBytes)safeError('This document is too large for the phone.');
+  const raw=new Uint8Array(await response.arrayBuffer());
+  if(!raw.length||raw.length>maxBytes||hex(await digest(raw))!==file.digest)safeError('Incomplete document. Please try again.');
+  let str='';
+  for(let i=0;i<raw.length;i+=16000)str+=String.fromCharCode(...raw.subarray(i,i+16000));
+  return {phoneFile:{name:file.name,mime:file.mime,base64:btoa(str)}};
+}
 window.phoneRPC=async input=>{
   if(['load','version'].includes(input.action)){
     const full=input.action==='load';
@@ -268,9 +306,17 @@ window.phoneRPC=async input=>{
       safeError('Waiting for your last edit to sync.');
     }
     if(!state)safeError('Start Vojtable on your Mac to share the first planner update.');
+    if(full)rememberFiles(state.snapshot);
     return {...(full?state.snapshot:{}),version:state.version,profile,master:profile==='vojta',syncConnected:true,syncStatus:joined?'Mac connected':'Synced view'};
   }
+  if(input.action==='attachment'||input.action==='openProject'){
+    try{
+      const answer=await cloudDownload(input);
+      if(answer)return answer;
+    }catch(error){if(!joined)throw error}
+  }
   const result=await remote(input);
+  rememberFiles(result);
   if(result.version&&!result.error&&input.baseVersion&&input.baseVersion!==result.version){
     // The local Mac can acknowledge an edit before its HTTPS snapshot arrives.
     // Avoid rolling the client's version back to the previous snapshot on poll.
