@@ -344,7 +344,20 @@ async function procedure(name,data){
   return res.status===204?null:res.json();
 }
 const journal='/rest/v1/vojtable_actions?';
+async function mail(action,data={}){
+  const res=await fetch(origin+'/functions/v1/vojtable-mail',{
+    method:'POST',headers:{apikey,Authorization:'Bearer '+await token(),'Content-Type':'application/json'},
+    body:JSON.stringify({...data,action}),cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',credentials:'omit'});
+  const value=await res.json().catch(()=>null);
+  if(!res.ok||!value||value.error){
+    const reason={login:'Sign in to Vojtable again.',reconnect:'Reconnect this inbox to continue.',
+      busy:'A check is already running. Refresh accounts shortly.',account:'Refresh accounts and choose a connected inbox.'};
+    safeError(reason[value?.error]||'Mail could not connect. Try again shortly.');
+  }
+  return value;
+}
 window.phoneService={
+  mail,
   get profile(){return profile},
   get connected(){return joined},
   async snapshot(full){
