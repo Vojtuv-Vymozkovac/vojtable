@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#172828"><meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vojtable">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src 'self'; connect-src 'self' https://khaxylayopctmjkizonj.supabase.co wss://khaxylayopctmjkizonj.supabase.co; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>Vojtable</title>
+<link rel="manifest" href="./app.webmanifest"><link rel="icon" href="./icon-192.png"><link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="stylesheet" href="./launch.css"><script defer src="./boot.js"></script>
+</head><body>
+<main id="welcome">
+  <img src="./icon-192.png" width="104" height="104" alt="">
+  <h1>Vojtable</h1>
+  <p id="status" role="status" aria-live="polite">Getting your planner ready…</p>
+  <div id="actions"></div>
+  <details id="how">
+    <summary>Install on your phone</summary>
+    <p><b>iPhone</b> · Open in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App and tap Add.</p>
+    <p><b>Android</b> · Open in Chrome. Tap ⋮, then Add to Home screen or Install app. Choose Install.</p>
+    <p>Launch Vojtable from the new icon and sign in with your own Google account.</p>
+  </details>
+  <noscript>Turn on JavaScript to open Vojtable.</noscript>
+</main>
+<dialog id="settings"><form method="dialog"><button class="close" aria-label="Close">×</button></form>
+<h2>Vojtable</h2><p id="identity"></p><p id="health"></p>
+<button id="reload">Check for updates</button>
+<button id="leave" class="secondary">Sign out on this phone</button></dialog>
+</body></html>
