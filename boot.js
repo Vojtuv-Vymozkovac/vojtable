@@ -130,36 +130,52 @@ async function latest(){
 }
 // Only the top window reliably knows the device cutouts and the keyboard.
 // The same-origin planner applies the safe margins once, inside its full frame.
-function phoneEdges(host){
+function phoneDisplay(host){
   const style=getComputedStyle(host);
   const edges={};
   for(const side of ['t','r','b','l']){
     edges[side]=parseFloat(style.getPropertyValue('--edge-'+side))||0;
   }
-  // With a translucent status bar an installed iPhone can initially report
-  // zero insets. Keep all controls clear even on a zoomed Home Screen app.
-  // screen uses device points, whereas CSS pixels can follow page zoom.
+  let fullHeight=0;
+  // Only an installed iPhone spans the physical display. Browser tabs,
+  // multi-window tablets and Android should keep their own viewport.
   if(/iPhone/.test(navigator.userAgent) &&
      (navigator.standalone || matchMedia('(display-mode: standalone)').matches)){
     const short=Math.min(screen.width,screen.height),long=Math.max(screen.width,screen.height);
     if(short && long/short>2){
       const portrait=matchMedia('(orientation: portrait)').matches;
-      const ratio=document.documentElement.clientWidth/(portrait?short:long);
+      const width=document.documentElement.clientWidth;
+      const ratio=width/(portrait?short:long);
       const points=n=>Math.ceil(n*ratio);
       if(portrait){
-        // Honor real insets on older notched phones. Reserve the full
-        // Island on a 15 Pro even if iOS supplies only the status text height.
-        if(!edges.t || (short===393 && long===852))edges.t=Math.max(edges.t,points(59));
+        // Some iPhones report device-point insets even when the layout
+        // width is reduced by page zoom. Convert to CSS pixels just once.
+        const island=short===393 && long===852;
+        const scaledIsland=(width===314||width===315) && short===width && Math.abs(long-682)<=2;
+        if(island||scaledIsland){
+          const zoom=width/393;
+          const inset=edges.t||59;
+          edges.t=Math.ceil(Math.max(59*zoom,zoom<1 && inset>=59?inset*zoom:inset));
+        }else if(!edges.t)edges.t=points(59);
       }else{
         if(!edges.l)edges.l=points(59);
         if(!edges.r)edges.r=points(59);
       }
-      // Some installed windows already end above the home indicator.
-      const gap=Math.max(0,Math.round((portrait?long:short)*ratio)-innerHeight);
-      edges.b=Math.max(0,(edges.b||points(portrait?34:21))-gap);
+      // A translucent status bar can leave 100% one status bar short.
+      // Extend the *frame* into that strip instead of subtracting the gap
+      // from its padding. Never expand a keyboard-sized or split viewport.
+      const display=Math.round((portrait?long:short)*ratio);
+      const gap=display-innerHeight;
+      if(portrait && Math.abs(gap)<=points(80)){
+        // A shorter, genuinely clipped window must still allow tapping
+        // every tab. Check the real display before stretching past it.
+        const usable=Math.max(innerHeight,document.documentElement.clientHeight);
+        fullHeight=display>usable && document.elementFromPoint(width/2,display-1)?display:usable;
+      }
+      if(!edges.b)edges.b=points(portrait?34:21);
     }
   }
-  return edges;
+  return {edges,fullHeight};
 }
 window.phoneViewport=()=>{
   if(!frame)return;
@@ -167,7 +183,7 @@ window.phoneViewport=()=>{
   const fit=()=>{
     const root=frame?.contentDocument?.documentElement;
     if(!root)return;
-    const edges=phoneEdges(frame);
+    const {edges,fullHeight}=phoneDisplay(frame);
     for(const side of Object.keys(edges)){
       const key='--edge-'+side,value=edges[side]+'px';
       if(root.style.getPropertyValue(key)!==value)root.style.setProperty(key,value);
@@ -177,7 +193,7 @@ window.phoneViewport=()=>{
     if(vv && vv.width+2<document.documentElement.clientWidth)return;
     const wasOpen=frame.dataset.keyboard==='true';
     const keyboard=!!vv && vv.height+90<innerHeight;
-    const height=keyboard?vv.height+'px':'';
+    const height=keyboard?vv.height+'px':fullHeight?fullHeight+'px':'';
     const top=keyboard?vv.offsetTop+'px':'';
     if(frame.style.height!==height)frame.style.height=height;
     if(frame.style.top!==top)frame.style.top=top;

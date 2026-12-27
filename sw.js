@@ -2,7 +2,7 @@
 // The authenticated launcher populates this cache with versioned UI assets only.
 // Never cache API responses, login callbacks, messages or planner records.
 const scope=self.registration.scope;
-const shell='vt-launch-v5';
+const shell='vt-launch-v6';
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(shell);
   await cache.addAll(['./','launch.css','boot.js','icon-192.png','icon-180.png','icon-512.png','app.webmanifest'].map(path=>new Request(new URL(path,scope),{cache:'reload'})));
