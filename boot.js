@@ -130,20 +130,53 @@ async function latest(){
 }
 // Only the top window reliably knows the device cutouts and the keyboard.
 // The same-origin planner applies the safe margins once, inside its full frame.
+function phoneEdges(host){
+  const style=getComputedStyle(host);
+  const edges={};
+  for(const side of ['t','r','b','l']){
+    edges[side]=parseFloat(style.getPropertyValue('--edge-'+side))||0;
+  }
+  // With a translucent status bar an installed iPhone can initially report
+  // zero insets. Keep all controls clear even on a zoomed Home Screen app.
+  // screen uses device points, whereas CSS pixels can follow page zoom.
+  if(/iPhone/.test(navigator.userAgent) &&
+     (navigator.standalone || matchMedia('(display-mode: standalone)').matches)){
+    const short=Math.min(screen.width,screen.height),long=Math.max(screen.width,screen.height);
+    if(short && long/short>2){
+      const portrait=matchMedia('(orientation: portrait)').matches;
+      const ratio=document.documentElement.clientWidth/(portrait?short:long);
+      const points=n=>Math.ceil(n*ratio);
+      if(portrait){
+        // Honor real insets on older notched phones. Reserve the full
+        // Island on a 15 Pro even if iOS supplies only the status text height.
+        if(!edges.t || (short===393 && long===852))edges.t=Math.max(edges.t,points(59));
+      }else{
+        if(!edges.l)edges.l=points(59);
+        if(!edges.r)edges.r=points(59);
+      }
+      // Some installed windows already end above the home indicator.
+      const gap=Math.max(0,Math.round((portrait?long:short)*ratio)-innerHeight);
+      edges.b=Math.max(0,(edges.b||points(portrait?34:21))-gap);
+    }
+  }
+  return edges;
+}
 window.phoneViewport=()=>{
   if(!frame)return;
   const vv=window.visualViewport;
   const fit=()=>{
-    if(!frame||!frame.contentDocument||vv && Math.abs(vv.scale-1)>0.01)return;
-    const wasOpen=frame.dataset.keyboard==='true';
-    const keyboard=!!vv && vv.height+90<innerHeight;
-    const root=frame.contentDocument.documentElement;
-    const edges=getComputedStyle(frame);
-    for(const side of ['t','r','b','l']){
-      const key='--edge-'+side;
-      const value=edges.getPropertyValue(key).trim()||'0px';
+    const root=frame?.contentDocument?.documentElement;
+    if(!root)return;
+    const edges=phoneEdges(frame);
+    for(const side of Object.keys(edges)){
+      const key='--edge-'+side,value=edges[side]+'px';
       if(root.style.getPropertyValue(key)!==value)root.style.setProperty(key,value);
     }
+    // A non-1 scale alone can be page zoom. Only suspend keyboard sizing
+    // during an actual pinch, and never skip the cutout calculation.
+    if(vv && vv.width+2<document.documentElement.clientWidth)return;
+    const wasOpen=frame.dataset.keyboard==='true';
+    const keyboard=!!vv && vv.height+90<innerHeight;
     const height=keyboard?vv.height+'px':'';
     const top=keyboard?vv.offsetTop+'px':'';
     if(frame.style.height!==height)frame.style.height=height;
@@ -158,6 +191,22 @@ window.phoneViewport=()=>{
     window.addEventListener('resize',fit);
     window.addEventListener('pageshow',fit);
     window.addEventListener('orientationchange',()=>requestAnimationFrame(fit));
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)fit()});
+    frame.addEventListener('load',fit);
+
+    // Desktop Close restores focus to its text search. On a phone return
+    // focus to the launcher button instead, so the keyboard can dismiss.
+    const doc=frame.contentDocument, close=doc.getElementById('ask-close');
+    if(close){
+      close.style.minWidth=close.style.minHeight='44px';
+      close.style.background='var(--selected)';
+      close.style.borderRadius='50%';
+      doc.addEventListener('click',event=>{
+        if(close.contains(event.target) && doc.getElementById('ask-panel')?.hidden){
+          doc.getElementById('ask-toggle')?.focus({preventScroll:true});
+        }
+      });
+    }
   }
   fit();
 };
