@@ -128,18 +128,37 @@ async function latest(){
   if(!info)safeError('Open the updated Vojtable on your Mac once to finish setup.');
   return info;
 }
+// Only the top window reliably knows the device cutouts and the keyboard.
+// The same-origin planner applies the safe margins once, inside its full frame.
 window.phoneViewport=()=>{
+  if(!frame)return;
   const vv=window.visualViewport;
-  if(!vv||!frame||frame.dataset.keyboard)return;
-  frame.dataset.keyboard='true';
   const fit=()=>{
-    if(!frame||vv.scale!==1)return;
-    const keyboard=vv.height+90<innerHeight;
-    frame.style.height=keyboard?'calc('+vv.height+'px - env(safe-area-inset-top,0px))':'';
-    frame.style.top=keyboard?'calc('+vv.offsetTop+'px + env(safe-area-inset-top,0px))':'';
+    if(!frame||!frame.contentDocument||vv && Math.abs(vv.scale-1)>0.01)return;
+    const wasOpen=frame.dataset.keyboard==='true';
+    const keyboard=!!vv && vv.height+90<innerHeight;
+    const root=frame.contentDocument.documentElement;
+    const edges=getComputedStyle(frame);
+    for(const side of ['t','r','b','l']){
+      const key='--edge-'+side;
+      const value=edges.getPropertyValue(key).trim()||'0px';
+      if(root.style.getPropertyValue(key)!==value)root.style.setProperty(key,value);
+    }
+    const height=keyboard?vv.height+'px':'';
+    const top=keyboard?vv.offsetTop+'px':'';
+    if(frame.style.height!==height)frame.style.height=height;
+    if(frame.style.top!==top)frame.style.top=top;
+    frame.dataset.keyboard=String(keyboard);
+    if(wasOpen!==keyboard)frame.contentWindow.dispatchEvent(new Event('resize'));
   };
-  vv.addEventListener('resize',fit);
-  vv.addEventListener('scroll',fit);
+  if(!frame.dataset.viewport){
+    frame.dataset.viewport='true';
+    vv?.addEventListener('resize',fit);
+    vv?.addEventListener('scroll',fit);
+    window.addEventListener('resize',fit);
+    window.addEventListener('pageshow',fit);
+    window.addEventListener('orientationchange',()=>requestAnimationFrame(fit));
+  }
   fit();
 };
 async function openApp(){
