@@ -2,10 +2,11 @@
 // The authenticated launcher populates this cache with versioned UI assets only.
 // Never cache API responses, login callbacks, messages or planner records.
 const scope=self.registration.scope;
-const shell='vt-launch-v6';
+const shell='vt-launch-v7';
+const files=['iphone.html','iphone.webmanifest','launch.css','boot.js','icon-192.png','icon-180.png','icon-512.png','app.webmanifest'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(shell);
-  await cache.addAll(['./','launch.css','boot.js','icon-192.png','icon-180.png','icon-512.png','app.webmanifest'].map(path=>new Request(new URL(path,scope),{cache:'reload'})));
+  await cache.addAll(['./',...files].map(path=>new Request(new URL(path,scope),{cache:'reload'})));
   await self.skipWaiting();
 })()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
@@ -30,7 +31,7 @@ self.addEventListener('fetch',e=>{
       }
       return new Response('Reopen Vojtable from the Home Screen.',{status:404});
     })());
-  } else if (['','index.html','launch.css','boot.js','icon-192.png','icon-180.png','icon-512.png','app.webmanifest'].includes(path)){
+  } else if (['','index.html',...files].includes(path)){
     e.respondWith(fetch(e.request,{cache:'no-cache'}).catch(()=>caches.match(path==='index.html'?scope:e.request,{cacheName:shell})));
   }
 });

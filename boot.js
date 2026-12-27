@@ -1,5 +1,12 @@
 'use strict';
 const base=new URL('./',location.href);
+// iOS chooses the status bar when it adds a Home Screen icon. Existing
+// translucent icons and new system-bar icons must keep different layouts.
+// Google still returns to the one registered callback at the site root.
+const systemPage=new URL('iphone.html',base);
+const systemBar=location.pathname===systemPage.pathname ||
+  (sessionStorage.getItem('vt.systemBar')==='1' && /[?&](code|error)=/.test(location.search));
+const launchPage=systemBar?systemPage:base;
 const origin='https://khaxylayopctmjkizonj.supabase.co', apikey='sb_publishable_ADMF8D1US9kO9ACPW0bnlA_Hty7GGh3';
 const el=id=>document.getElementById(id);
 const statusLine=message=>{el('status').textContent=message};
@@ -47,6 +54,7 @@ async function api(path,method='GET'){
 }
 async function login(){
   const verifier=encode(crypto.getRandomValues(new Uint8Array(48)));
+  sessionStorage.setItem('vt.systemBar',systemBar?'1':'0');
   localStorage.setItem('vt.verifier',verifier);
   const challenge=encode(await digest(new TextEncoder().encode(verifier)));
   const url=new URL(origin+'/auth/v1/authorize');
@@ -60,7 +68,7 @@ async function logout(){
   frame?.remove();session=null;
   for(const key of Object.keys(localStorage))if(key.startsWith('vt.')||key.startsWith('vojtable.'))localStorage.removeItem(key);
   if('caches' in self)for(const key of await caches.keys())if(key.startsWith('vt-app-'))await caches.delete(key);
-  location.replace(base.href);
+  location.replace(launchPage.href);
 }
 function landing(message){
   el('welcome').hidden=false;
@@ -97,11 +105,17 @@ async function start(code){
   }catch(error){landing(error instanceof TypeError?'Check your connection, then try again.':error.message);}
 }
 const query=new URLSearchParams(location.search);
-if(location.search||location.hash)history.replaceState(null,'',base.href);
+if(location.search||location.hash)history.replaceState(null,'',launchPage.href);
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
 if(query.has('error')) landing('Sign-in was cancelled or the account is not on this planner.');
 else start(query.get('code'));
-if(!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone)el('how').open=true;
+if(!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone){
+  el('how').open=true;
+  // Install from the dedicated page so an existing icon can stay in place.
+  if(!systemBar && /iPhone/.test(navigator.userAgent) && !query.size && !session && !localStorage.getItem('vt.verifier')){
+    location.replace(systemPage.href);
+  }
+}
 const unpack=async hash=>{
   if(!/^[a-f0-9]{64}$/.test(hash))safeError('Please update Vojtable on your Mac.');
   const cache=await caches.open('vt-app-'+hash);
@@ -161,24 +175,39 @@ function phoneDisplay(host){
         if(!edges.l)edges.l=points(59);
         if(!edges.r)edges.r=points(59);
       }
-      // A translucent status bar can leave 100% one status bar short.
-      // Extend the *frame* into that strip instead of subtracting the gap
-      // from its padding. Never expand a keyboard-sized or split viewport.
-      const display=Math.round((portrait?long:short)*ratio);
-      const gap=display-innerHeight;
-      if(portrait && Math.abs(gap)<=points(80)){
-        // A shorter, genuinely clipped window must still allow tapping
-        // every tab. Check the real display before stretching past it.
-        const usable=Math.max(innerHeight,document.documentElement.clientHeight);
-        fullHeight=display>usable && document.elementFromPoint(width/2,display-1)?display:usable;
-      }
       if(!edges.b)edges.b=points(portrait?34:21);
+      const display=Math.round((portrait?long:short)*ratio);
+      const usable=Math.max(innerHeight,document.documentElement.clientHeight);
+      if(portrait && Math.abs(display-innerHeight)<=points(80)){
+        // On some releases WebKit reports a short viewport but still paints
+        // the whole display. Never put buttons beyond the hit-test boundary.
+        fullHeight=display>usable && document.elementFromPoint(width/2,display-1)?display:usable;
+        const lost=display-fullHeight;
+        if(lost>=points(36) && lost<=points(80)){
+          // A system bar occupies this space *above* the page. A legacy
+          // translucent icon can lose it below the page (WebKit 313800).
+          // In either case don't also reserve the same space inside it.
+          if(systemBar)edges.t=0;
+          else edges.b=Math.max(0,edges.b-lost);
+        }
+      }
     }
   }
   return {edges,fullHeight};
 }
 window.phoneViewport=()=>{
   if(!frame)return;
+  // Match the system chrome to the current tab on both types of icon.
+  const tint=()=>{
+    const tabs=frame.contentDocument?.getElementById('phone-tabs');
+    if(!tabs)return;
+    const color=frame.contentWindow.getComputedStyle(tabs).backgroundColor;
+    if(!color || color==='rgba(0, 0, 0, 0)')return;
+    document.documentElement.style.backgroundColor=color;
+    document.body.style.background=color;
+    const theme=document.querySelector('meta[name="theme-color"]');
+    if(theme && theme.content!==color)theme.content=color;
+  };
   const vv=window.visualViewport;
   const fit=()=>{
     const root=frame?.contentDocument?.documentElement;
@@ -209,6 +238,10 @@ window.phoneViewport=()=>{
     window.addEventListener('orientationchange',()=>requestAnimationFrame(fit));
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)fit()});
     frame.addEventListener('load',fit);
+    const art=frame.contentDocument.getElementById('page-art');
+    if(art)new MutationObserver(tint).observe(art,{attributes:true,attributeFilter:['data-page']});
+    frame.addEventListener('load',tint);
+    tint();
 
     // Desktop Close restores focus to its text search. On a phone return
     // focus to the launcher button instead, so the keyboard can dismiss.
