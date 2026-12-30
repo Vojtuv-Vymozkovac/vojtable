@@ -1,0 +1,32 @@
+main { width:min(100%,440px); padding-inline:clamp(18px,6vw,28px) }
+main img { display:block; margin:auto; box-shadow:0 10px 24px #04172552, 0 0 64px #57dfcd24 }
+h1 { margin-top:10px; line-height:1.16; font-size:38px }
+#subtitle { color:#b3cbc9; margin:4px 0 24px }
+#chrome, #install {
+  display:flex; align-items:center; justify-content:center; gap:10px;
+  min-height:54px; padding:13px 15px; border-radius:16px; background:#a5e5d2;
+  color:#0a312b; font-size:18px; font-weight:700; text-decoration:none;
+}
+#install { margin-bottom:22px }
+ol { list-style:none; padding:0; margin:0; counter-reset:step; text-align:left }
+li { position:relative; padding:14px 14px 14px 56px; color:#d5e4e3; background:#e2fff909; border:1px solid #dffff418; border-radius:16px }
+li + li { margin-top:9px }
+li::before { counter-increment:step; content:counter(step); position:absolute; left:13px; top:13px; display:grid; place-items:center;
+  width:29px; height:29px; border-radius:50%; font-weight:650; background:#94f3d71a; color:#a5e5d2 }
+b { color:white; font-weight:600 }
+.dots { display:inline-block; padding:1px 5px; background:#ffffff18; border-radius:6px; font-size:20px; line-height:1.1 }
+details { margin-top:0; border:0; text-align:center }
+summary { color:#a5e5d2; padding:14px 0 }
+details p { margin:0 }
+details[open] { margin-bottom:18px }
+section { border-top:1px solid #ffffff24; padding-top:18px }
+h2 { color:#f6cb9d; font-size:16px; font-style:normal; letter-spacing:0; margin:0 }
+section p { margin:7px auto 16px; max-width:32ch; text-wrap:pretty }
+.about { display:inline-block; padding:10px 16px; color:#aec6c6 }
+@media (max-height:720px) {
+  main { padding-block:max(16px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-bottom)) }
+  main img { width:72px; height:72px }
+  h1 { font-size:32px }
+  #subtitle { margin-bottom:16px }
+  .about { padding-block:6px }
+}

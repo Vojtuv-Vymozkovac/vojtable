@@ -59,7 +59,7 @@ async function login(){
   const challenge=encode(await digest(new TextEncoder().encode(verifier)));
   const url=new URL(origin+'/auth/v1/authorize');
   url.search=new URLSearchParams({provider:'google',redirect_to:base.href,code_challenge:challenge,code_challenge_method:'s256',prompt:'select_account'});
-  landing('Continue with Google. If Safari gives you a code, paste it here.');
+  landing('Continue with Google. If you get a one-time code, paste it here.');
   location.assign(url);
 }
 async function logout(){
@@ -96,11 +96,12 @@ async function start(code){
     if(!session)return landing();
     statusLine('Checking your planner access…');actions();
     profile=await (await api('/rest/v1/rpc/vojtable_role','POST')).json();
-    if(!['vojta','melissa'].includes(profile))safeError('Use the personal Google account connected to Vojtable on your Mac.');
+    if(!['vojta','melissa'].includes(profile))safeError('Use the personal Google account invited to this planner.');
     if(!('serviceWorker' in navigator)) safeError('Open in a normal Safari or Chrome window and add Vojtable to your Home Screen.');
     await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
     await navigator.serviceWorker.ready;
     if(!navigator.serviceWorker.controller){location.reload();return}
+    statusLine('Loading your planner…');
     await openApp();
   }catch(error){landing(error instanceof TypeError?'Check your connection, then try again.':error.message);}
 }
@@ -115,7 +116,7 @@ if(!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone){
   if(!systemBar && /iPhone/.test(navigator.userAgent) && !query.size && !session && !localStorage.getItem('vt.verifier')){
     location.replace(systemPage.href);
   }
-}
+}else el('how').hidden=true;
 const unpack=async hash=>{
   if(!/^[a-f0-9]{64}$/.test(hash))safeError('Please update Vojtable on your Mac.');
   const cache=await caches.open('vt-app-'+hash);

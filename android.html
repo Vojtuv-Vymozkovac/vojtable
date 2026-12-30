@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#172828">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Vojtable for Android</title>
+  <meta name="description" content="Install Vojtable and sign in to your shared planner.">
+  <meta property="og:title" content="Vojtable for Android">
+  <meta property="og:description" content="Install Vojtable and sign in to your shared planner.">
+  <meta property="og:image" content="https://vojtuv-vymozkovac.github.io/vojtable/icon-512.png">
+  <link rel="manifest" href="./app.webmanifest">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./launch.css">
+  <link rel="stylesheet" href="./install.css">
+  <script defer src="./install.js"></script>
+</head>
+<body>
+  <main>
+    <img src="./icon-512.png" width="100" height="100" alt="">
+    <h1>Vojtable</h1>
+    <p id="subtitle" role="status">Install on Android</p>
+    <div id="setup">
+      <button id="install" hidden>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        Install Vojtable
+      </button>
+      <div id="handoff" hidden>
+        <a id="chrome">Open in Chrome <span aria-hidden="true">↗</span></a>
+        <p>Once in Chrome, follow the steps there.</p>
+      </div>
+      <ol id="steps">
+        <li>In Chrome, tap <b class="dots" aria-label="More">⋮</b> beside the address bar.</li>
+        <li>Choose <b>Install and create shortcut</b> or <b>Add to Home screen</b>, then <b>Install</b>.</li>
+      </ol>
+      <details id="help">
+        <summary>Can’t find Install?</summary>
+        <p>In WhatsApp, tap <b>⋮</b> and choose <b>Open in Chrome</b> or <b>Open in browser</b>. You can also paste this link into Chrome.</p>
+        <button id="copy" class="secondary">Copy link</button>
+        <input id="link" readonly aria-label="Link to open in Chrome" hidden>
+      </details>
+    </div>
+    <section id="next">
+      <h2>After installation</h2>
+      <p>Open the <b>Vojtable</b> icon and sign in with your <b>personal Google account</b>. Your planner will load automatically.</p>
+    </section>
+    <a class="about" href="./privacy.html">Privacy</a>
+  </main>
+</body>
+</html>
